@@ -70,6 +70,7 @@ namespace OrclFileExplorer
             Icon = AppIcon();
             titleBar = new TitleBar(this);
             titleBar.SetIcon(Icon);
+            InitScale();
             titleBar.FindButton.Click += delegate { ShowFind(); };
             titleBar.TouchButton.Click += delegate { SetTouchMode(!TouchWanted); };
             titleBar.BoldButton.Click += delegate { ToggleBold(); };
@@ -1093,7 +1094,7 @@ namespace OrclFileExplorer
             if (restarting) return;
             titleBar.TouchButton.Checked = touch;
             titleBar.BoldButton.Checked = weight > 0;
-            if (size == TextStyle.Size && weight == TextStyle.Weight && touch == TouchMode.On)
+            if (size == TextStyle.Size && weight == TextStyle.Weight && touch == TouchMode.On && scaleWanted == TextStyle.Scale)
             {
                 // Changed back while the switch waits for a copy to finish: nothing to switch any more.
                 touchWanted = null; sizeWanted = weightWanted = null;
@@ -1114,6 +1115,7 @@ namespace OrclFileExplorer
                 // Couldn't rebuild the window: nothing switched.
                 touchWanted = null; sizeWanted = weightWanted = null;
                 titleBar.TouchButton.Checked = TouchMode.On;
+                ShowScale(TextStyle.Scale);
                 titleBar.BoldButton.Checked = TextStyle.Weight > 0;
                 StateChanged();
             }
@@ -1319,6 +1321,7 @@ namespace OrclFileExplorer
             switch (why)
             {
                 case "touch mode": return "Touch mode";
+                case "interface scale": return "Interface scale";
                 case "bold text": return "Bold text";
                 case "text size": return "The text size and weight";
                 default: return "The theme";
@@ -1550,6 +1553,7 @@ namespace OrclFileExplorer
                 "Ctrl+H\t\t\tShow / hide hidden files\n" +
                 "Ctrl+E\t\t\tShow / hide file name extensions\n" +
                 "Ctrl+R / F5\t\tRefresh the folder\n" +
+                "Ctrl++ / Ctrl+- / Ctrl+0\tIncrease, decrease or reset interface scale\n" +
                 "Ctrl+mouse wheel\tAll views, smallest to largest\n" +
                 "Space\t\t\tSpace Viewer: a large view and thumbnails (arrows: next file)\n" +
                 "Click the address bar\tCopy the folder's path (double-click: type one)\n" +
@@ -1732,7 +1736,7 @@ namespace OrclFileExplorer
         bool FilterMessage(ref Message m)
         {
             int msg = m.Msg;
-            if (msg == 0x20A && CtrlWheel(ref m)) return true; // WM_MOUSEWHEEL
+            if (msg == 0x20A && (ScaleWheel(ref m) || CtrlWheel(ref m))) return true;
             if (msg == 0x100 || msg == 0x104 || msg == 0x201 || msg == 0x204 || msg == 0x207 || msg == 0xA1 || msg == 0xA4) LastInputTick = Environment.TickCount;
             // While Quick Look is open, its keys (arrows, Space, Esc) are its own wherever the focus is: in the file
             // list behind it they would move the selection there instead.
@@ -1779,6 +1783,7 @@ namespace OrclFileExplorer
             if (!ctrl && !alt && (key >= Keys.A && key <= Keys.Z || key >= Keys.D0 && key <= Keys.D9 || key >= Keys.NumPad0 && key <= Keys.NumPad9 || key >= Keys.Oem1))
                 typedTick = Environment.TickCount;
             // F5 / Ctrl+R: the active pane's folder, wherever the keyboard is (also in the address box, the tree ...).
+            if (ctrl && !alt && ScaleKey(key, shift)) return true;
             if (IsRefreshKey(key, ctrl, alt, shift)) { RefreshTab(ActivePane.ActiveTab); return true; }
             string fc = focus == IntPtr.Zero ? "" : Native.ClassName(focus);
             bool typing = fc == "Edit" || fc.Contains(".EDIT.") || fc.Contains("COMBOBOX") || fc == "ComboBox";
@@ -2193,6 +2198,7 @@ namespace OrclFileExplorer
                 sb.AppendLine("touch=" + ((touchWanted ?? TouchMode.On) ? "1" : "0"));
                 sb.AppendLine("bold=" + (TextWeightWanted == TextStyle.Bold ? "1" : "0")); // for 1.1.055-1.1.057
                 sb.AppendLine("textsize=" + TextSizeWanted);
+                sb.AppendLine("uiscale=" + scaleWanted);
                 sb.AppendLine("textweight=" + TextWeightWanted);
                 ViewerSettings.Write(sb);
                 sb.AppendLine("defaultview=" + (defaultView < 0 ? "-1" : ButtonViewModes[defaultView, 0] + "/" + ButtonViewModes[defaultView, 1]));

@@ -31,6 +31,21 @@ namespace OrclFileExplorer
         public readonly GlyphButton FindButton;
         // Touch mode on and off (a hand with its index finger up).
         public readonly GlyphButton TouchButton;
+        public readonly GlyphButton Smaller = new GlyphButton("", "Decrease interface scale (Ctrl+-)", DockStyle.Right);
+        public readonly GlyphButton ScaleButton = new GlyphButton("", "Interface scale (wheel to adjust, Ctrl+0 to reset)", DockStyle.Right);
+        public readonly GlyphButton Larger = new GlyphButton("", "Increase interface scale (Ctrl++)", DockStyle.Right);
+
+        void AddScaleButton(GlyphButton button, string text, int width)
+        {
+            button.Width = TouchMode.Hit(width);
+            button.Glyph = text;
+            button.Painter = delegate(Graphics g, Rectangle r, Color color)
+            {
+                TextRenderer.DrawText(g, button.Glyph, Font, button.ClientRectangle, color,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            };
+            Controls.Add(button);
+        }
         // Bold text on and off (a bold B), right of the theme buttons.
         public readonly GlyphButton BoldButton;
         Divider viewsGap, themesGap;
@@ -111,6 +126,9 @@ namespace OrclFileExplorer
             TouchButton.Painter = TouchMode.DrawHand;
             TouchButton.Checked = TouchMode.On;
             Controls.Add(TouchButton);
+            AddScaleButton(Smaller, "\u2212", 26);
+            AddScaleButton(ScaleButton, TextStyle.Scale + "%", 48);
+            AddScaleButton(Larger, "+", 26);
             Divider tgap = new Divider();
             tgap.Dock = DockStyle.Right;
             tgap.Width = Native.Px(17);

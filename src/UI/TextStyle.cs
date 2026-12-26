@@ -23,8 +23,14 @@ namespace OrclFileExplorer
         public static int Size;    // index into SizePercents
         public static int Weight;  // Normal, Semibold or Bold
 
-        public static float Zoom { get { return SizePercents[Size] / 100f; } }
-        public static bool Custom { get { return Size > 0 || Weight > 0; } }
+        public const int MinScale = 75, MaxScale = 200, ScaleStep = 5;
+        public static int Scale = 100;
+        public static int NormalizeScale(int value)
+        {
+            return (Math.Max(MinScale, Math.Min(MaxScale, value)) + ScaleStep / 2) / ScaleStep * ScaleStep;
+        }
+        public static float Zoom { get { return SizePercents[Size] * Scale / 10000f; } }
+        public static bool Custom { get { return Scale != 100 || Size > 0 || Weight > 0; } }
 
         // The settings from the settings file's lines (before the window is built).
         public static void ReadEarly(string[] lines)
@@ -32,6 +38,14 @@ namespace OrclFileExplorer
             int size, weight;
             Read(lines, out size, out weight);
             Size = size; Weight = weight;
+            Scale = 100;
+            if (lines != null)
+                foreach (string line in lines)
+                {
+                    int n;
+                    if (line.StartsWith("uiscale=", StringComparison.Ordinal) && int.TryParse(line.Substring(8), out n))
+                        Scale = NormalizeScale(n);
+                }
         }
 
         public static void Read(string[] lines, out int size, out int weight)

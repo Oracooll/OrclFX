@@ -76,6 +76,10 @@ a single `orclfx.exe`, no installer package and no admin rights needed.
 - Recent searches are remembered.
 
 **View**
+- **Interface scale**: use the title bar minus and plus buttons or Ctrl+- and Ctrl++ (including the keypad)
+  to adjust by 5 percentage points from 75% to 200%. Scroll over the buttons or click the percentage for
+  presets and a slider. Double-click the percentage or press Ctrl+0 to reset to 100%. The window rebuilds
+  after a short pause. Scale is local to this computer and combines with the text size setting.
 - All eight view modes have a button in the title bar (Details, List, Tiles, Content, Small, Medium, Large and
   Extra large icons), in the order Ctrl+mouse wheel goes through them; also in ☰ › View mode. Right-click a view button to make it the default for every folder you open (a green
   tick marks it); right-click it again to go back to each folder's own remembered view.

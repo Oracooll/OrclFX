@@ -3,6 +3,9 @@
 Versions are `major.minor.build` with a three-digit build number. Every release bumps the build;
 the minor number changes only for larger milestones.
 
+## 1.1.059
+- Added title bar interface scaling (75% to 200%), Ctrl++ and Ctrl+- to adjust, Ctrl+0 to reset.
+
 ## 1.1.058
 - **Themes window** (the new palette button in the title bar, or ☰ › Theme › Themes and text…), with a picture of
   OrclFX in the theme chosen at the top:
