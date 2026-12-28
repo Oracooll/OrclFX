@@ -13,6 +13,33 @@ a single `orclfx.exe`, no installer package and no admin rights needed.
 
 ## Features
 
+### New in 1.1.100
+
+Press **Ctrl+Shift+P** to search commands. Open the main menu for **Pane tools**, **File tools**
+and **Workspace settings**. [See the screenshots and download OrclFX](https://fx.oracooll.com/).
+
+- Drag a tab between panes, duplicate it or swap whole tab sets. Use the side mouse buttons over
+  a pane to navigate. Right-click a navigation arrow for history and a folder tab to set its pane home.
+- Link two unlocked folder tabs to follow matching subfolders. A missing counterpart stops the link.
+  Copy or move a selection to a visible pane after checking the destination path.
+- Hide view or theme buttons, add a keyboard shortcut to a palette command, or enable thumbnail
+  scaling for icon views. Explorer controls the supported sizes. The active local tab can restore
+  up to 2,000 selected items after a scale restart unless you interact with the app first.
+- Drop files as well as folders on Shortcuts. Double-click opens a file with Windows, while
+  removing a shortcut leaves the file in place.
+- Quick filter searches the current folder in a temporary window. Esc returns to your tab.
+  Advanced search supports byte and date ranges and named searches. Copy a selection or file
+  list as a table for a spreadsheet. Check a file against a SHA-256 digest or find exact duplicates.
+- Batch rename regular files with a pattern like `Trip ###` or `Project {name}`. Check the preview.
+  Undo covers the most recent batch in this session and skips conflicting paths.
+- Compare folders with optional recursion and SHA-256 verification. Check the files to copy,
+  verify the direction and confirm. **Replacing a file cannot be undone.** Target-only files
+  stay put. Retry unresolved entries from the report. Sync skips links and online-only placeholders
+  and does not reproduce empty directories.
+- Space Viewer plays animated GIFs (up to 32 MiB and 16 megapixels). Press S to start a
+  slideshow, pause or resume it, and Esc to stop. Select two pictures and choose **Compare two
+  selected pictures** for linked zoom and pan. Click the checkbox to work independently.
+
 **Panes and tabs**
 - One to four panes side by side (Alt+1 … Alt+4). Each pane has its own tabs, remembered between
   sessions; panes you hide keep their tabs for when you show them again.
@@ -116,6 +143,11 @@ a single `orclfx.exe`, no installer package and no admin rights needed.
 | Tab | Next pane |
 | Ctrl+F, F3 | Find in this folder and its subfolders |
 | Ctrl+T / Ctrl+W | New tab / close tab (middle-click a tab also closes it) |
+| Ctrl+Shift+T | Reopen a closed tab (up to ten during this session) |
+| Ctrl+G / Alt+Home | Jump to a folder / go to the active pane's home |
+| Ctrl+Shift+C | Copy full paths |
+| Ctrl+Shift+P | Search commands and see shortcuts |
+| Ctrl++ / Ctrl+- / Ctrl+0 | Increase, decrease or reset interface scale |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
 | Ctrl+L, Alt+D, F4 | Edit the address |
 | Ctrl+Alt+T | Open a terminal in this folder |

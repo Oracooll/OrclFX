@@ -280,6 +280,17 @@ namespace OrclFileExplorer
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         static extern int SHFileOperation(ref SHFILEOPSTRUCT op);
 
+        internal static bool ShellTransfer(IntPtr owner, string[] paths, string destination, bool move)
+        {
+            SHFILEOPSTRUCT op = new SHFILEOPSTRUCT();
+            op.hwnd = owner;
+            op.wFunc = move ? 1u : 2u; // FO_MOVE / FO_COPY
+            op.pFrom = string.Join("\0", paths) + "\0"; // LPWStr adds the final NUL
+            op.pTo = destination + "\0";
+            op.fFlags = 0x40; // allow shell undo, leave conflict prompts enabled
+            return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted;
+        }
+
         // Renames through the shell, like File Explorer does (so Explorer's Undo can reverse it).
         public static bool ShellRename(IntPtr owner, string from, string to)
         {

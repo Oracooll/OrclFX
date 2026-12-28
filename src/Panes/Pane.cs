@@ -44,6 +44,10 @@ namespace OrclFileExplorer
             menuBtn = new GlyphButton("", "Menu", DockStyle.Right);
             back.Click += delegate { Nav(Native.SBSP_NAVIGATEBACK); };
             fwd.Click += delegate { Nav(Native.SBSP_NAVIGATEFORWARD); };
+            back.SetTip("Back (Alt+Left). Right-click for history.");
+            fwd.SetTip("Forward (Alt+Right). Right-click for history.");
+            back.MouseUp += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Right) Main.ShowTrail(this, back, -1); };
+            fwd.MouseUp += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Right) Main.ShowTrail(this, fwd, 1); };
             up.Click += delegate { Nav(Native.SBSP_PARENT); };
             menuBtn.Click += delegate { ShowMainMenu(); };
             newFolderBtn = new GlyphButton("\uE8F4", "New folder (Ctrl+Shift+N)", DockStyle.Left);
@@ -207,13 +211,15 @@ namespace OrclFileExplorer
             BrowserTab old = ActiveTab;
             active = i;
             Main.SetActivePane(this);
+            Main.CheckLinkedTabs();
             ShowActive();
             if (old != null && old != ActiveTab) { old.Host.Visible = false; ActiveTab.RetryMissing(); }
             strip.Invalidate();
             if (Main.Ready)
             {
                 BrowserTab t = ActiveTab;
-                BeginInvoke((MethodInvoker)t.Activate);
+                // A transfer can queue activation of both the source's replacement and the moved tab.
+                BeginInvoke((MethodInvoker)delegate { if (IsActivePane && ActiveTab == t) t.Activate(); });
             }
             Main.StateChanged();
         }
@@ -256,6 +262,8 @@ namespace OrclFileExplorer
         {
             if (t.Locked || Tabs.Count <= 1) { SystemSounds.Beep.Play(); return; }
             int i = Tabs.IndexOf(t);
+            if (i < 0) return;
+            Main.RememberClosed(t);
             BrowserTab cur = ActiveTab;
             Tabs.RemoveAt(i);
             if (t == cur) { active = -1; Select(Math.Min(i, Tabs.Count - 1)); }
@@ -279,6 +287,47 @@ namespace OrclFileExplorer
             Main.StateChanged();
         }
 
+        internal bool CancelDrag() { return strip.CancelDrag(); }
+
+        // Keep the Explorer browser and its history alive when moving a tab.
+        internal void TransferTab(BrowserTab tab, Pane target)
+        {
+            if (target == this || !Tabs.Contains(tab) || !Main.VisiblePanes().Contains(target)) return;
+            Main.EndLinkFor(this);
+            if (Tabs.Count == 1) AddTab(Native.ThisPC, false, false);
+            int previous = Tabs.IndexOf(tab);
+            BrowserTab keep = ActiveTab;
+            Tabs.RemoveAt(previous);
+            tab.Host.Visible = false;
+            active = Tabs.IndexOf(keep);
+            if (active < 0) Select(Math.Min(previous, Tabs.Count - 1));
+            strip.Invalidate();
+            tab.Pane = target;
+            target.Tabs.Add(tab);
+            target.content.Controls.Add(tab.Host);
+            target.Select(target.Tabs.Count - 1);
+        }
+
+        internal void SwapWith(Pane target)
+        {
+            if (target == this || !Main.VisiblePanes().Contains(target)) return;
+            Main.EndLinkFor(this);
+            Main.EndLinkFor(target);
+            BrowserTab here = ActiveTab, there = target.ActiveTab;
+            List<BrowserTab> original = new List<BrowserTab>(Tabs);
+            Tabs.Clear();
+            Tabs.AddRange(target.Tabs);
+            target.Tabs.Clear();
+            target.Tabs.AddRange(original);
+            active = Tabs.IndexOf(there);
+            target.active = target.Tabs.IndexOf(here);
+            foreach (BrowserTab tab in Tabs) { tab.Pane = this; content.Controls.Add(tab.Host); }
+            foreach (BrowserTab tab in target.Tabs) { tab.Pane = target; target.content.Controls.Add(tab.Host); }
+            target.ShowActive();
+            Select(active);
+            target.RefreshTabs();
+        }
+
         public void CycleTab(int d)
         {
             if (Tabs.Count > 1) Select((active + d + Tabs.Count) % Tabs.Count);
@@ -290,6 +339,7 @@ namespace OrclFileExplorer
         {
             t.Locked = !t.Locked;
             t.LockedFolder = t.Locked ? t.KeptFolder : null; // a tab standing in for a missing folder locks that folder
+            Main.CheckLinkedTabs();
             strip.Invalidate();
             Main.StateChanged();
         }
@@ -302,6 +352,7 @@ namespace OrclFileExplorer
 
         public void TabNavigated(BrowserTab t)
         {
+            Main.TrackFolder(t);
             Main.ApplyDefaultView(t); // a default view chosen in the title bar always wins
             if (t == ActiveTab)
             {
@@ -345,8 +396,11 @@ namespace OrclFileExplorer
             if (t != null)
             {
                 BrowserTab tab = t;
+                m.Items.Add("Set as pane home (Alt+Home)", null, delegate { Main.SetHome(this, tab); });
                 m.Items.Add(tab.Locked ? "Unlock tab" : "Lock tab to this folder", null, delegate { ToggleLock(tab); });
                 m.Items.Add("Duplicate tab", null, delegate { AddTab(tab.KeptFolder, false, true); });
+                if (Main.PaneCount > 1)
+                    m.Items.Add(Main.PaneChoices("Duplicate tab to", this, delegate(Pane p) { Main.DuplicateTo(tab, p); }));
                 m.Items.Add(Main.PaneCount > 2 ? "Open in next pane" : "Open in other pane", null, delegate { Main.Other(this).AddTab(tab.KeptFolder, false, true); });
                 ToolStripItem add = m.Items.Add("Add to Shortcuts", null, delegate { Main.Shortcuts.Add(tab.Address, tab.Title); });
                 add.Enabled = Util.IsNetworkPath(tab.Address) ? Path.IsPathRooted(tab.Address) : Directory.Exists(tab.Address);
@@ -388,6 +442,8 @@ namespace OrclFileExplorer
             if (t != null) AddItem(m.Items, "Open terminal here", "Ctrl+Alt+T", delegate { Main.OpenTerminal(t); });
             if (t != null && MainForm.ClipboardHasImageOnly()) AddItem(m.Items, "Paste picture as PNG file", "Ctrl+V", delegate { Main.PasteImage(t); });
             m.Items.Add(Main.LayoutsMenu(m.Renderer));
+            Main.AddPanelTools(m.Items);
+            Main.AddExtraTools(m.Items);
             m.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem tree = AddItem(m.Items, "Tree pane", "Alt+T", delegate { Main.SetShowTree(!Main.ShowTree); });

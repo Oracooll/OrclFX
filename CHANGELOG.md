@@ -3,6 +3,18 @@
 Versions are `major.minor.build` with a three-digit build number. Every release bumps the build;
 the minor number changes only for larger milestones.
 
+## 1.1.100
+
+This release combines the work planned for 1.1.060 through 1.1.100. The intervening numbers identify work items.
+
+- **060–066** Restore closed tabs, copy paths or a table, use mouse navigation and folder history, set pane homes and jump to folders.
+- **067–073** Drag tabs across panes, duplicate or swap them, choose a transfer target, copy or move files and link navigation.
+- **074–080** Search commands with Ctrl+Shift+P, customise title bar groups and key bindings, restore selection on scale changes, scale thumbnails where supported and pin files.
+- **081–087** Filter the current folder, save advanced queries, verify SHA-256, find duplicates and preview or undo a batch rename.
+- **088–094** Compare folders by metadata or content, preview one-way sync, check new files or replacements and retry failed operations. Replacements require confirmation and cannot be undone.
+- **095–098** Play GIFs and slideshows. Compare two pictures with optional linked zoom and pan.
+- **099–100** Added a four-pane benchmark, Windows integration checks, migration tests and refreshed screenshots.
+
 ## 1.1.059
 - Added title bar interface scaling (75% to 200%), Ctrl++ and Ctrl+- to adjust, Ctrl+0 to reset.
 

@@ -1,5 +1,6 @@
 # Build output: published as GitHub Release assets instead
 dist/
+.wrangler/
 
 # Editor / OS leftovers
 *.tmp

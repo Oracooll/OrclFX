@@ -56,6 +56,7 @@ namespace OrclFileExplorer
 
         // Raised when the zoom goes past the screen-sized copy: the owner loads the full picture.
         public event Action WantsFullSize;
+        public event Action PanChanged;
         public event Action ZoomChanged;
         public event Action<int> WheelStepped;          // the wheel set to step: +1 next, -1 previous
         public event Action<MouseButtons> Clicked;       // pressed and let go without moving
@@ -70,6 +71,25 @@ namespace OrclFileExplorer
         }
 
         Bitmap Largest { get { return levels.Count == 0 ? null : levels[levels.Count - 1]; } }
+        // Apply a relative zoom and image centre without feeding the change back to the source.
+        internal void MatchView(ImageView source)
+        {
+            if (!HasImage || !source.HasImage || source.FitZoom <= 0 || source.Zoom <= 0) return;
+            animating = false;
+            fit = source.fit;
+            if (!fit)
+            {
+                PointF origin = source.offset;
+                Size dimensions = source.original;
+                float x = (source.Centre.X - origin.X) / (source.Zoom * dimensions.Width);
+                float y = (source.Centre.Y - origin.Y) / (source.Zoom * dimensions.Height);
+                zoom = FitZoom * source.Zoom / source.FitZoom;
+                offset = new PointF(Centre.X - x * zoom * original.Width, Centre.Y - y * zoom * original.Height);
+                Clamp();
+            }
+            Invalidate();
+        }
+
         public bool HasImage { get { return levels.Count > 0; } }
         public Size Original { get { return original; } }
         public bool IsFit { get { return fit; } }
@@ -100,6 +120,13 @@ namespace OrclFileExplorer
         }
 
         // A new picture (the old bitmaps are disposed); fit to the window.
+        internal void ReplaceFrame(Bitmap b)
+        {
+            DropLevels();
+            levels.Add(b);
+            Invalidate();
+        }
+
         public void SetImage(Bitmap b, Size originalSize, string[] details)
         {
             if (levels.Count != 1 || levels[0] != b) { DropLevels(); levels.Add(b); }
@@ -539,6 +566,7 @@ namespace OrclFileExplorer
             if (!dragging) { Cursor = HasImage && !fit && (ViewerSettings.DragButtons & MouseButtons.Left) != 0 ? Cursors.Hand : Cursors.Default; return; }
             offset = new PointF(offsetFrom.X + e.X - dragFrom.X, offsetFrom.Y + e.Y - dragFrom.Y);
             Clamp();
+            if (PanChanged != null) PanChanged();
             Invalidate();
         }
 
@@ -647,6 +675,7 @@ namespace OrclFileExplorer
                     {
                         offset = new PointF(offset.X + at.X - lastPan.X, offset.Y + at.Y - lastPan.Y);
                         Clamp();
+                        if (PanChanged != null) PanChanged();
                         Invalidate();
                     }
                     // (Not a two-finger pan, and not during a pinch: zooming with fingers drifting sideways isn't a swipe.)

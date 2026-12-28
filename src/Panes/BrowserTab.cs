@@ -18,7 +18,8 @@ namespace OrclFileExplorer
     [ComVisible(true)]
     public class BrowserTab : IExplorerBrowserEvents, IOleServiceProvider, ICommDlgBrowser
     {
-        internal readonly Pane Pane;
+        internal Pane Pane;
+        internal readonly FolderTrail Trail = new FolderTrail();
         public readonly Panel Host = new Panel();
         IExplorerBrowser browser;
         uint cookie;
@@ -208,11 +209,25 @@ namespace OrclFileExplorer
             return hr == 0 || hr == Native.HRESULT_CANCELLED;
         }
 
+        internal void Visit(int index)
+        {
+            string path = Trail.At(index);
+            if (path == null) return;
+            if (Locked || IsFindResults) { Pane.GoTo(path, false); return; }
+            Trail.Requested = index;
+            if (!Navigate(path)) { Trail.Requested = -1; Pane.Main.Notice("Couldn't open " + path); }
+        }
+
         public void Nav(uint flags)
         {
             if (browser == null) return;
             // From Find results, Back and Up return to the folder that was searched.
             if (IsFindResults && (flags == Native.SBSP_PARENT || flags == Native.SBSP_NAVIGATEBACK)) { LeaveResults(FindRoot); return; }
+            if (Trail.Position >= 0 && (flags == Native.SBSP_NAVIGATEBACK || flags == Native.SBSP_NAVIGATEFORWARD))
+            {
+                Visit(Trail.Position + (flags == Native.SBSP_NAVIGATEBACK ? -1 : 1));
+                return;
+            }
             browser.BrowseToIDList(IntPtr.Zero, flags);
         }
         public void GoUp() { Nav(Native.SBSP_PARENT); }
@@ -556,6 +571,11 @@ namespace OrclFileExplorer
         // File-system paths of the files in the view (not folders), in the order shown; at most max.
         public List<string> FilePaths(int max)
         {
+            return ViewPaths(max, false);
+        }
+
+        internal List<string> ViewPaths(int max, bool includeFolders)
+        {
             List<string> r = new List<string>();
             IFolderView v = View<IFolderView>(Native.IID_IFolderView);
             if (v == null) return r;
@@ -573,7 +593,7 @@ namespace OrclFileExplorer
                         if (arr.GetItemAt(i, out item) != 0) continue;
                         uint a;
                         // A folder (but not a .zip, which is a folder with a stream) isn't a file.
-                        if (item.GetAttributes(0x20000000 | 0x00400000, out a) >= 0 && ((a & 0x00400000) != 0 || (a & 0x20000000) == 0))
+                        if (includeFolders || item.GetAttributes(0x20000000 | 0x00400000, out a) >= 0 && ((a & 0x00400000) != 0 || (a & 0x20000000) == 0))
                         {
                             string p = Native.ItemName(item, Native.SIGDN_FILESYSPATH);
                             if (p != null) r.Add(p);
@@ -1142,6 +1162,7 @@ namespace OrclFileExplorer
 
         int IExplorerBrowserEvents.OnNavigationFailed(IntPtr pidl)
         {
+            Trail.Requested = -1;
             string name = Native.GetName(pidl, Native.SIGDN_NORMALDISPLAY) ?? "the folder";
             Pane.BeginInvoke((MethodInvoker)delegate { Pane.Main.Notice("\u26A0 Couldn't open " + name); });
             return 0;

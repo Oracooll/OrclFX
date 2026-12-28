@@ -73,7 +73,7 @@ namespace OrclFileExplorer
 
         public string NoticeText { get { return notice.Visible ? notice.Text : null; } }
 
-        const string LongHeader = "Shortcuts  ·  drop folders here to add them, double-click to open (Ctrl+double-click or middle-click: new tab), F2 renames the folder, right-click for more";
+        const string LongHeader = "Shortcuts  ·  drop files or folders here to add them, double-click to open (Ctrl+double-click or middle-click: new tab), F2 renames the folder, right-click for more";
         readonly ToolTip hintTip = TextStyle.NewTips();
         bool sideways;
 
@@ -219,12 +219,12 @@ namespace OrclFileExplorer
                 if (list.SelectedItems.Count == 0) return;
                 ListViewItem it = list.SelectedItems[0];
                 if (unavailable.Contains((string)it.Tag)) { SystemSounds.Beep.Play(); CheckAvailability(); return; }
-                main.OpenFolder((string)it.Tag, (ModifierKeys & Keys.Control) != 0 ? 1 : 0);
+                OpenShortcut((string)it.Tag, (ModifierKeys & Keys.Control) != 0 ? 1 : 0);
             };
             list.MouseDown += delegate(object s, MouseEventArgs e)
             {
                 ListViewItem it = list.GetItemAt(e.X, e.Y);
-                if (e.Button == MouseButtons.Middle && it != null) main.OpenFolder((string)it.Tag, 1);
+                if (e.Button == MouseButtons.Middle && it != null) OpenShortcut((string)it.Tag, 1);
             };
             list.MouseUp += delegate(object s, MouseEventArgs e)
             {
@@ -235,7 +235,7 @@ namespace OrclFileExplorer
                 ListViewItem it = list.SelectedItems.Count > 0 ? list.SelectedItems[0] : null;
                 if (it == null) return;
                 if (e.KeyCode == Keys.Delete) { Remove(it); e.Handled = true; }
-                else if (e.KeyCode == Keys.F2) { BeginRename(it, true); e.Handled = true; }
+                else if (e.KeyCode == Keys.F2) { BeginRename(it, !Util.IsNetworkPath((string)it.Tag) && !unavailable.Contains((string)it.Tag) && Directory.Exists((string)it.Tag)); e.Handled = true; }
             };
             list.AfterLabelEdit += AfterLabelEdit;
             // Editing starts only from F2 or the menu, never from a slow click on a selected item.
@@ -934,7 +934,7 @@ namespace OrclFileExplorer
                 foreach (string p in paths)
                 {
                     bool ok;
-                    try { ok = Directory.Exists(p); } catch { ok = false; }
+                    try { ok = Directory.Exists(p) || File.Exists(p); } catch { ok = false; }
                     if (!ok) missing.Add(p);
                 }
                 try
@@ -977,9 +977,26 @@ namespace OrclFileExplorer
             }
             notice.Visible = names.Count > 0;
             if (names.Count > 0)
-                notice.Text = "\u26A0  " + names.Count + (names.Count == 1 ? " shortcut points to a folder that isn't" : " shortcuts point to folders that aren't") +
+                notice.Text = "\u26A0  " + names.Count + (names.Count == 1 ? " shortcut points to an item that isn't" : " shortcuts point to items that aren't") +
                     " available on this computer: " + string.Join(", ", names.ToArray());
             if (main.Shortcuts != null) main.UpdateStatus();
+        }
+
+        async void OpenShortcut(string path, int mode)
+        {
+            try
+            {
+                int kind = await System.Threading.Tasks.Task.Run(delegate { return File.Exists(path) ? 1 : Directory.Exists(path) ? 2 : 0; });
+                if (IsDisposed || main.IsDisposed) return;
+                if (kind == 1)
+                {
+                    if (mode == 0) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+                    else main.OpenFolder(Path.GetDirectoryName(path), mode);
+                }
+                else if (kind == 2) main.OpenFolder(path, mode);
+                else MessageBox.Show(main, "Shortcut unavailable: " + path);
+            }
+            catch (Exception ex) { MessageBox.Show(main, ex.Message, "Open shortcut"); }
         }
 
         public void Add(string path, string label, bool save = true)
@@ -1050,7 +1067,7 @@ namespace OrclFileExplorer
         {
             List<string> result = new List<string>();
             string[] files = data.GetDataPresent(DataFormats.FileDrop) ? data.GetData(DataFormats.FileDrop) as string[] : null;
-            if (files != null) foreach (string f in files) if (Directory.Exists(f)) result.Add(f);
+            if (files != null) foreach (string f in files) if (Directory.Exists(f) || File.Exists(f)) result.Add(f);
             return result;
         }
 
@@ -1074,13 +1091,14 @@ namespace OrclFileExplorer
             if (it != null)
             {
                 string path = (string)it.Tag;
-                m.Items.Add("Open", null, delegate { main.OpenFolder(path, 0); });
-                m.Items.Add("Open in new tab", null, delegate { main.OpenFolder(path, 1); });
-                m.Items.Add("Open in other pane", null, delegate { main.OpenFolder(path, 2); });
+                m.Items.Add("Open", null, delegate { OpenShortcut(path, 0); });
+                bool isFile = !Util.IsNetworkPath(path) && File.Exists(path);
+                m.Items.Add(isFile ? "Open containing folder in new tab" : "Open in new tab", null, delegate { OpenShortcut(path, 1); });
+                m.Items.Add(isFile ? "Open containing folder in other pane" : "Open in other pane", null, delegate { OpenShortcut(path, 2); });
                 m.Items.Add(new ToolStripSeparator());
                 ToolStripMenuItem renameFolder = new ToolStripMenuItem("Rename folder", null, delegate { BeginRename(it, true); });
                 renameFolder.ShortcutKeyDisplayString = "F2";
-                m.Items.Add(renameFolder);
+                if (!isFile && !Util.IsNetworkPath(path) && !unavailable.Contains(path)) m.Items.Add(renameFolder); else renameFolder.Dispose();
                 m.Items.Add("Rename shortcut label only", null, delegate { BeginRename(it, false); });
                 ToolStripItem left = m.Items.Add("Move earlier", null, delegate { MoveItem(it, it.Index - 1); });
                 left.Enabled = it.Index > 0 && sortMode == 0;

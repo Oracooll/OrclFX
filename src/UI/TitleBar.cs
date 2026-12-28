@@ -48,7 +48,7 @@ namespace OrclFileExplorer
         }
         // Bold text on and off (a bold B), right of the theme buttons.
         public readonly GlyphButton BoldButton;
-        Divider viewsGap, themesGap;
+        Divider viewsGap, themesGap, findGap, layoutGap, sidesGap, windowGap;
         Icon icon;
 
         public TitleBar(Form f)
@@ -150,6 +150,7 @@ namespace OrclFileExplorer
             Controls.Add(min);
             Controls.Add(max);
             Controls.Add(close);
+            findGap = fgap; layoutGap = vgap1; sidesGap = gap2; windowGap = gap;
             form.Resize += delegate
             {
                 bool m = form.WindowState == FormWindowState.Maximized;
@@ -168,19 +169,32 @@ namespace OrclFileExplorer
             FitButtons();
         }
 
-        void FitButtons()
+        public bool HideViews, HideThemes;
+        public void FitButtons()
         {
-            if (viewsGap == null) return;
+            if (viewsGap == null || windowGap == null) return;
             int all = 0, views = viewsGap.Width, themes = themesGap.Width;
             foreach (Control c in Controls) all += c.Width;
             foreach (GlyphButton b in ViewButtons) views += b.Width;
             foreach (GlyphButton b in ThemeButtons) themes += b.Width;
             themes += BoldButton.Width + ThemesButton.Width;
             int room = Width - IconRect.Right - Native.Px(40);
-            bool showViews = all <= room, showThemes = all - views <= room;
+            bool showViews = !HideViews && all - (HideThemes ? themes : 0) <= room;
+            bool showThemes = !HideThemes && all - (showViews ? 0 : views) <= room;
+            int fixedWidth = all - themes - views;
+            bool showLayout = fixedWidth <= room;
+            bool showSides = fixedWidth - 4 * LayoutButtons[1].Width <= room;
             SuspendLayout();
             foreach (GlyphButton b in ViewButtons) b.Visible = showViews;
             viewsGap.Visible = showViews;
+            for (int i = 0; i < LayoutButtons.Length; i++)
+                LayoutButtons[i].Visible = i >= 1 && i <= 4 ? showLayout : showSides;
+            FindButton.Visible = showSides;
+            TouchButton.Visible = showSides;
+            findGap.Visible = sidesGap.Visible = showSides;
+            layoutGap.Visible = showLayout;
+            windowGap.Visible = showSides;
+            Smaller.Visible = Larger.Visible = room >= TouchMode.Hit(238);
             foreach (GlyphButton b in ThemeButtons) b.Visible = showThemes;
             BoldButton.Visible = ThemesButton.Visible = showThemes;
             themesGap.Visible = showThemes;

@@ -1,4 +1,4 @@
-﻿// OrclFX: the Space Viewer (Space in a file list): a large view of the selected file, with a pane on its
+// OrclFX: the Space Viewer (Space in a file list): a large view of the selected file, with a pane on its
 // left holding thumbnails of every picture in the folder. Either pane can be turned off from the title bar (viewer only, or
 // thumbnails only). Pictures can be zoomed (wheel, Up / Down, 1 = 100 %), moved, shown full screen (F, or middle
 // click / double-click), turned without losing quality ([ and ]), deleted to the Recycle Bin (Del) and described (I).
@@ -53,6 +53,7 @@ namespace OrclFileExplorer
             this.main = main;
             this.tab = tab;
             this.path = path;
+            InitPlayback();
             Text = "Space Viewer";
             Icon = main.Icon;
             ShowInTaskbar = false;
@@ -203,7 +204,7 @@ namespace OrclFileExplorer
             if (!ShowThumbs && !ShowViewer) { if (thumbsPane) ShowViewer = true; else ShowThumbs = true; }
             ApplyPanes();
             if (ShowViewer) ShowFile(path);
-            else { preview.Unload(); image.Clear(null); }
+            else { StopFrames(); EndSlides(); preview.Unload(); image.Clear(null); }
             UpdateTitle();
             main.StateChanged();
         }
@@ -220,6 +221,7 @@ namespace OrclFileExplorer
 
         public void ShowFile(string p)
         {
+            StopFrames();
             path = p;
             thumbs.Select(p);
             UpdateTitle();
@@ -231,6 +233,7 @@ namespace OrclFileExplorer
                 preview.Unload();
                 preview.Visible = false;
                 image.Visible = true;
+                if (string.Equals(Path.GetExtension(p), ".gif", StringComparison.OrdinalIgnoreCase)) AnimateGif(p);
                 Pictures.PictureData d = loader.CachedCopy(p);
                 if (d != null) { image.SetImage(d.Bitmap, d.Original, d.Info); onScreen = p; }
                 else loader.Load(p); // shown when it arrives (the previous picture stays until then)
@@ -260,7 +263,7 @@ namespace OrclFileExplorer
         // d's bitmap is this window's own copy: used or disposed here.
         internal void Loaded(string p, Pictures.PictureData d, bool full)
         {
-            if (IsDisposed || p != path || !ViewerOn || !image.Visible) { PictureLoader.Dispose(d); return; }
+            if (IsDisposed || gif != null || p != path || !ViewerOn || !image.Visible) { PictureLoader.Dispose(d); return; }
             if (d == null)
             {
                 if (full) return;
@@ -294,6 +297,7 @@ namespace OrclFileExplorer
             string t = Path.GetFileName(path.TrimEnd('\\'));
             if (i >= 0) t += "   " + (i + 1) + " / " + files.Count;
             if (ViewerOn && image.Visible && image.HasImage) t += "   " + Math.Round(image.Zoom * 100) + " %";
+            if (playing) t += paused ? "    Paused (S)" : "    Slideshow (S / Esc)";
             Text = t;
             bar.Invalidate();
         }
@@ -348,6 +352,7 @@ namespace OrclFileExplorer
         public void DeleteCurrent()
         {
             clickWait.Stop();
+            if (playing) EndSlides();
             string gone = ActOn();
             if (gone == null) return;
             int i = files == null ? -1 : files.FindIndex(Same(gone));
@@ -508,6 +513,7 @@ namespace OrclFileExplorer
             // Anything editable gets its keys (only the read-only text preview is the viewer's).
             TextBox box = Control.FromHandle(target) as TextBox;
             if (box != null ? !box.ReadOnly : target != IntPtr.Zero && Native.ClassName(target).IndexOf("Edit", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            if (PlaybackKey(key, repeat)) return true;
             // A held key repeats: never for the ones that change files.
             if (repeat && (key == Keys.Delete || key == Keys.OemOpenBrackets || key == Keys.OemCloseBrackets || key == Keys.Space || key == Keys.Escape ||
                 key == Keys.Enter || key == Keys.F || key == Keys.I || key == Keys.T || key == Keys.V)) return true;
@@ -613,6 +619,7 @@ namespace OrclFileExplorer
         {
             base.OnFormClosed(e);
             pointerWatch.Stop();
+            StopFrames(); frames.Dispose(); slides.Dispose();
             pointerWatch.Dispose();
             KeyHookStop();
             barWatch.Stop();

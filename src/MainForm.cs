@@ -146,6 +146,8 @@ namespace OrclFileExplorer
 
             try { Theme.Mine = ThemeFile.Read(AppPaths.ThemesFile); } catch (Exception ex) { Program.LogError(ex); }
             LoadState();
+            InitPanelTools();
+            InitCommands(earlyLines);
             Theme.Update();
             builtDark = Theme.Dark;
             foreach (Pane p in Panes) p.ApplyFrame(); // (the panes were made before the settings were read)
@@ -215,6 +217,7 @@ namespace OrclFileExplorer
             UpdateLayoutButtons();
             if (ShowTree) tree.EnsureCreated();
             Ready = true;
+            RestoreAfterScale();
             ListenForShow();
             Activated += delegate { Shortcuts.CheckAvailability(); };
             // Test hook: DUALPANE_TEST_THEME=<0-3, or a theme's id such as midnight> switches theme 3 seconds after start
@@ -263,14 +266,14 @@ namespace OrclFileExplorer
                     {
                         ft.Interval = 1000;
                         UpdateStatus();
-                        Program.Trace("find: tab â€œ" + a.Title + "â€, view items " + a.Count(Native.SVGIO_ALLVIEW) + ", status: " + statusLeft.Text + " | " + string.Join(" ; ", a.ItemPaths(10).ToArray()));
+                        Program.Trace("find: tab “" + a.Title + "”, view items " + a.Count(Native.SVGIO_ALLVIEW) + ", status: " + statusLeft.Text + " | " + string.Join(" ; ", a.ItemPaths(10).ToArray()));
                         return;
                     }
                     string open = Environment.GetEnvironmentVariable("DUALPANE_TEST_FIND_OPEN");
                     if (step == 3 && open != null) { ft.Interval = 3000; Program.Trace("find: open " + open + ": " + a.TestOpenItem(open)); return; }
                     if (step == 3) { ft.Interval = 3000; a.GoUp(); return; }
                     ft.Stop();
-                    Program.Trace("find: after " + (Environment.GetEnvironmentVariable("DUALPANE_TEST_FIND_OPEN") != null ? "opening" : "Up") + ": tab â€œ" + a.Title + "â€, folder " + a.Folder + ", results " + a.IsFindResults + ", view items " + a.Count(Native.SVGIO_ALLVIEW));
+                    Program.Trace("find: after " + (Environment.GetEnvironmentVariable("DUALPANE_TEST_FIND_OPEN") != null ? "opening" : "Up") + ": tab “" + a.Title + "”, folder " + a.Folder + ", results " + a.IsFindResults + ", view items " + a.Count(Native.SVGIO_ALLVIEW));
                 };
                 ft.Start();
             }
@@ -910,7 +913,7 @@ namespace OrclFileExplorer
             preview.Clear();
             StateChanged();
             UpdateStatus();
-            MessageBox.Show(this, "Folder sizes were turned off because " + reason + ".\n\nYou can turn them on again from the menu (View options â€º Folder sizes).",
+            MessageBox.Show(this, "Folder sizes were turned off because " + reason + ".\n\nYou can turn them on again from the menu (View options › Folder sizes).",
                 "Folder sizes", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
@@ -1289,7 +1292,9 @@ namespace OrclFileExplorer
             }
             saveTimer.Stop();
             // The new window reads the saved settings: don't restart if they couldn't be saved.
+            savingScale = why == "interface scale";
             string problem = SaveAll();
+            savingScale = false;
             if (problem != null)
             {
                 if (Rebuilds(why)) { Notice(problem + " " + What(why) + " didn't change."); return; }
@@ -1384,12 +1389,13 @@ namespace OrclFileExplorer
         static readonly int[,] ButtonViewModes = { { 4, 16 }, { 3, 16 }, { 6, 48 }, { 8, 32 }, { 2, 16 }, { 1, 48 }, { 1, 96 }, { 1, 256 } };
 
         // Whether the view mode/size is button i's (icon views by size: up to 64, up to 160, bigger).
-        static bool IsButtonView(int i, int mode, int size)
+        bool IsButtonView(int i, int mode, int size)
         {
             int vm = ButtonViewModes[i, 0], vs = ButtonViewModes[i, 1];
             if (mode != vm) return false;
             if (vm != 1) return true;
-            return vs == 256 ? size > 160 : vs == 96 ? size > 64 && size <= 160 : size <= 64;
+            int logical = scaleIcons ? LogicalThumbnail(size, TextStyle.Scale) : size;
+            return vs == 256 ? logical > 160 : vs == 96 ? logical > 64 && logical <= 160 : logical <= 64;
         }
         public static readonly string[] AllViewNames = { "Extra large icons", "Large icons", "Medium icons", "Small icons", "List", "Details", "Tiles", "Content" };
         public static readonly int[,] AllViewModes = { { 1, 256 }, { 1, 96 }, { 1, 48 }, { 2, 16 }, { 3, 16 }, { 4, 16 }, { 6, 48 }, { 8, 32 } };
@@ -1428,7 +1434,7 @@ namespace OrclFileExplorer
             int to = Math.Max(0, Math.Min(count - 1, at + steps));
             if (to == at) return;
             if (t.Pane != ActivePane) SetActivePane(t.Pane);
-            t.SetViewMode(ButtonViewModes[to, 0], ButtonViewModes[to, 1]);
+            ApplyView(t, ButtonViewModes[to, 0], ButtonViewModes[to, 1]);
             UpdateViewButtons(); // the button of the new view lights up
             Notice("View: " + TitleBar.ViewNames[to] + " (Ctrl+mouse wheel)");
         }
@@ -1437,7 +1443,7 @@ namespace OrclFileExplorer
         {
             BrowserTab t = ActivePane.ActiveTab;
             if (t == null || !t.Created) return;
-            t.SetViewMode(mode, size);
+            ApplyView(t, mode, size);
             UpdateViewButtons();
             t.Activate();
         }
@@ -1466,10 +1472,11 @@ namespace OrclFileExplorer
         // Called whenever a tab has opened a folder (or Find results).
         public void ApplyDefaultView(BrowserTab t)
         {
-            if (defaultView < 0 || t == null || !t.Created) return;
+            if (t == null || !t.Created) return;
+            if (defaultView < 0) { if (scaleIcons) ApplyThumbnailScale(t); return; }
             int mode, size;
-            if (t.GetViewMode(out mode, out size) && IsButtonView(defaultView, mode, size)) return;
-            t.SetViewMode(ButtonViewModes[defaultView, 0], ButtonViewModes[defaultView, 1]);
+            if (t.GetViewMode(out mode, out size) && IsButtonView(defaultView, mode, size) && !(scaleIcons && mode == 1)) return;
+            ApplyView(t, ButtonViewModes[defaultView, 0], ButtonViewModes[defaultView, 1]);
         }
 
         void UpdateViewButtons()
@@ -1492,6 +1499,7 @@ namespace OrclFileExplorer
             if (count > 1) multiCount = count;
             PaneCount = count;
             ApplyPaneLayout();
+            CheckLinkedTabs();
             UpdateLayoutButtons();
             UpdateStatus();
             ActiveFolderChanged();
@@ -1552,6 +1560,11 @@ namespace OrclFileExplorer
                 "Double-click a divider\tMake the panes equal width\n" +
                 "Ctrl+H\t\t\tShow / hide hidden files\n" +
                 "Ctrl+E\t\t\tShow / hide file name extensions\n" +
+                "Ctrl+Shift+P\t\tCommand palette\n" +
+                "Ctrl+Shift+T\t\tReopen closed tab\n" +
+                "Ctrl+Shift+C\t\tCopy selected paths\n" +
+                "Ctrl+G / Alt+Home\tJump to folder / open pane home\n" +
+                "S in Space Viewer\tSlideshow or pause (Esc stops)\n" +
                 "Ctrl+R / F5\t\tRefresh the folder\n" +
                 "Ctrl++ / Ctrl+- / Ctrl+0\tIncrease, decrease or reset interface scale\n" +
                 "Ctrl+mouse wheel\tAll views, smallest to largest\n" +
@@ -1669,7 +1682,7 @@ namespace OrclFileExplorer
                 if (sizeJob != null && sizeJob.Skipped != null)
                     s += "     Folder size: " + sizeJob.Skipped;
                 else if (sizeJob != null)
-                    s += "     Folder size: " + (sizeJob.Errors > 0 ? "at least " : "") + Util.FormatBytes(sizeJob.TotalBytes) + (sizeJob.Finished ? "" : " (calculatingâ€¦)");
+                    s += "     Folder size: " + (sizeJob.Errors > 0 ? "at least " : "") + Util.FormatBytes(sizeJob.TotalBytes) + (sizeJob.Finished ? "" : " (calculating…)");
                 else if (sizeSkip != null)
                     s += "     Folder size: " + sizeSkip;
             }
@@ -1710,7 +1723,7 @@ namespace OrclFileExplorer
                 }
             }
             if (noticeText != null && unchecked(Environment.TickCount - noticeTick) < 6000) s += "     " + noticeText;
-            else if (available != null) s += "     â¬† Version " + Util.FormatVersion(available.Version) + " is available: menu â€º Update";
+            else if (available != null) s += "     ⬆ Version " + Util.FormatVersion(available.Version) + " is available: menu › Update";
             if (stateSaveError != null) s += "     \u26A0 Settings couldn't be saved (" + stateSaveError + "); retrying.";
             if (statusLeft.Text != s) statusLeft.Text = s;
         }
@@ -1736,6 +1749,7 @@ namespace OrclFileExplorer
         bool FilterMessage(ref Message m)
         {
             int msg = m.Msg;
+            if (PanelMouse(ref m)) return true;
             if (msg == 0x20A && (ScaleWheel(ref m) || CtrlWheel(ref m))) return true;
             if (msg == 0x100 || msg == 0x104 || msg == 0x201 || msg == 0x204 || msg == 0x207 || msg == 0xA1 || msg == 0xA4) LastInputTick = Environment.TickCount;
             // While Quick Look is open, its keys (arrows, Space, Esc) are its own wherever the focus is: in the file
@@ -1792,6 +1806,8 @@ namespace OrclFileExplorer
                 bool addressKey = (ctrl && !alt && key == Keys.L) || (alt && !ctrl && key == Keys.D);
                 if (!addressKey) return false;
             }
+            Keys chord = key | (ctrl ? Keys.Control : Keys.None) | (shift ? Keys.Shift : Keys.None) | (alt ? Keys.Alt : Keys.None);
+            if (CommandKey(chord) || PanelShortcut(chord)) return true;
             Pane p = ActivePane;
             BrowserTab t = p.ActiveTab;
             if (ctrl && !alt && !shift && key == Keys.F || !ctrl && !alt && !shift && key == Keys.F3) { ShowFind(); return true; }
@@ -2199,6 +2215,8 @@ namespace OrclFileExplorer
                 sb.AppendLine("bold=" + (TextWeightWanted == TextStyle.Bold ? "1" : "0")); // for 1.1.055-1.1.057
                 sb.AppendLine("textsize=" + TextSizeWanted);
                 sb.AppendLine("uiscale=" + scaleWanted);
+                SaveCommands(sb);
+                if (savingScale) SaveScaleSelection(sb);
                 sb.AppendLine("textweight=" + TextWeightWanted);
                 ViewerSettings.Write(sb);
                 sb.AppendLine("defaultview=" + (defaultView < 0 ? "-1" : ButtonViewModes[defaultView, 0] + "/" + ButtonViewModes[defaultView, 1]));

@@ -22,6 +22,18 @@ namespace OrclFileExplorer
         Rectangle plusRect;
         int hover = -1, drag = -1, tipIndex = -2;
         bool hoverPlus;
+        BrowserTab moving;
+        int originalIndex;
+
+        internal bool CancelDrag()
+        {
+            if (moving == null) return false;
+            pane.MoveTab(pane.Tabs.IndexOf(moving), originalIndex);
+            moving = null;
+            drag = -1;
+            Capture = false;
+            return true;
+        }
         readonly ToolTip tip = TextStyle.NewTips();
         Font bold;
 
@@ -139,8 +151,10 @@ namespace OrclFileExplorer
         {
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
+            drag = -1;
+            moving = null;
             int i = HitTest(e.Location);
-            if (i >= 0) { pane.Select(i); drag = i; }
+            if (i >= 0) { pane.Select(i); moving = pane.Tabs[i]; originalIndex = drag = i; }
             else if (plusRect.Contains(e.Location)) pane.NewTab();
         }
 
@@ -174,6 +188,21 @@ namespace OrclFileExplorer
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            if (e.Button == MouseButtons.Left && moving != null)
+            {
+                BrowserTab tab = moving;
+                moving = null;
+                Point screen = PointToScreen(e.Location);
+                if (!ClientRectangle.Contains(e.Location))
+                {
+                    Pane target = pane.Main.VisiblePanes().Find(delegate(Pane p)
+                    {
+                        return p != pane && p.ClientRectangle.Contains(p.PointToClient(screen));
+                    });
+                    if (target != null) pane.TransferTab(tab, target);
+                    else pane.MoveTab(pane.Tabs.IndexOf(tab), originalIndex);
+                }
+            }
             drag = -1;
             int i = HitTest(e.Location);
             if (e.Button == MouseButtons.Middle && i >= 0) pane.CloseTab(pane.Tabs[i]);
