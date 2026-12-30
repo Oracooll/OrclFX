@@ -3,6 +3,11 @@
 Versions are `major.minor.build` with a three-digit build number. Every release bumps the build;
 the minor number changes only for larger milestones.
 
+## 1.1.102
+- The cloud button beside the Shortcuts sort controls offers local OneDrive roots for missing paths.
+  The choice applies immediately and stays on this PC. Matching labels and resolved paths appear once.
+  Use saved paths restores the original view. Shared list still controls where the list itself lives.
+
 ## 1.1.101
 - Shortcuts now prefer Personal OneDrive even when the generic OneDrive variable points at a work account.
   The shared path is independent of Windows Documents backup. Account-specific paths follow the local sync root.

@@ -13,7 +13,13 @@ a single `orclfx.exe`, no installer package and no admin rights needed.
 
 ## Features
 
-### Shared shortcuts in 1.1.101
+### Shared shortcuts
+
+Click the **cloud** beside the Shortcuts sort buttons to choose the OneDrive folder where this PC
+should look for missing shortcuts. Each account shows its local folder and how many missing paths
+it can resolve. Working paths stay unchanged. Identical labels at the same resolved path display
+once. Choose **Use saved paths** to reset. This choice is local and does not rewrite the shared list.
+The **Shared list** submenu controls the separate choice of where the list file is stored.
 
 On each PC, sign in to the same OneDrive account and make sure its Documents folder is included in sync.
 OrclFX uses `Documents\OrclFX\shortcuts.txt` under that OneDrive root even if Windows Documents

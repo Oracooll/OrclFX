@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 namespace OrclFileExplorer
 {
-    class ShortcutsPane : Panel
+    partial class ShortcutsPane : Panel
     {
         readonly MainForm main;
         readonly Label header = new Label();
@@ -181,6 +181,7 @@ namespace OrclFileExplorer
                 sortButtons[i].Painter = delegate(Graphics g, Rectangle r, Color col) { DrawSortIcon(g, r, col, mode); };
                 sortButtons[i].Click += delegate { SetSortMode(mode); };
             }
+            InitCloudButton();
             for (int i = 0; i < sortButtons.Length; i++) headerBar.Controls.Add(sortButtons[i]);
             sortButtons[0].Checked = true;
 
@@ -622,6 +623,7 @@ namespace OrclFileExplorer
             header.BackColor = headerBar.BackColor = Theme.Bar;
             header.ForeColor = Theme.TextDim;
             foreach (GlyphButton b in sortButtons) b.Invalidate();
+            cloudButton.Invalidate();
             ApplyActiveLook();
             list.ForeColor = Theme.Text;
             notice.BackColor = Theme.Bar;
@@ -787,11 +789,17 @@ namespace OrclFileExplorer
         // Replaces the displayed list (arranged order) without saving.
         void SetEntries(List<KeyValuePair<string, string>> entries)
         {
+            // Before the list has a handle, BeginUpdate can defer inserts until EndUpdate.
+            // Keep our own index so aliases also fold on the very first load.
+            var staged = new Dictionary<string, ShortcutItem>(StringComparer.OrdinalIgnoreCase);
             list.BeginUpdate();
-            list.Items.Clear();
-            nextSeq = 0;
-            foreach (KeyValuePair<string, string> s in entries) Add(s.Value, s.Key, false);
-            list.EndUpdate();
+            try
+            {
+                list.Items.Clear();
+                nextSeq = 0;
+                foreach (KeyValuePair<string, string> s in entries) AddEntry(s.Value, s.Key, false, staged);
+            }
+            finally { list.EndUpdate(); }
             ApplyWidth();
             CheckAvailability();
         }
@@ -800,7 +808,12 @@ namespace OrclFileExplorer
         {
             List<KeyValuePair<string, string>> r = new List<KeyValuePair<string, string>>();
             // While a label is being edited (for a folder rename it shows the folder's name), save it as it was.
-            foreach (ListViewItem it in Arranged()) r.Add(new KeyValuePair<string, string>(it == editingItem && labelBeforeEdit != null ? labelBeforeEdit : it.Text, (string)it.Tag));
+            foreach (ShortcutItem it in Arranged())
+            {
+                string label = it == editingItem && labelBeforeEdit != null ? labelBeforeEdit : it.Text;
+                r.Add(new KeyValuePair<string, string>(label, it.Source));
+                foreach (string alias in it.Aliases) r.Add(new KeyValuePair<string, string>(label, alias));
+            }
             return r;
         }
 
@@ -903,6 +916,14 @@ namespace OrclFileExplorer
                 string moved = Util.Rebase((string)x.Tag, oldPath, newPath);
                 if (moved == null) continue;
                 x.Tag = moved;
+                var shortcut = (ShortcutItem)x;
+                shortcut.Source = Util.Rebase(shortcut.Source, oldPath, newPath) ?? moved;
+                for (int k = shortcut.Aliases.Count - 1; k >= 0; k--)
+                {
+                    string alias = Util.Rebase(shortcut.Aliases[k], oldPath, newPath) ?? shortcut.Aliases[k];
+                    if (Util.SameFolder(alias, moved)) shortcut.Aliases.RemoveAt(k);
+                    else shortcut.Aliases[k] = alias;
+                }
                 x.ToolTipText = moved;
             }
             it.Text = newName;
@@ -1004,14 +1025,41 @@ namespace OrclFileExplorer
 
         public void Add(string path, string label, bool save = true)
         {
+            AddEntry(path, label, save, null);
+        }
+
+        void AddEntry(string path, string label, bool save, Dictionary<string, ShortcutItem> staged)
+        {
             if (string.IsNullOrEmpty(path)) return;
-            foreach (ListViewItem x in list.Items)
-                if (Util.SameFolder((string)x.Tag, path)) { x.Selected = true; x.EnsureVisible(); return; }
+            string source = path;
+            if (!save) path = ResolveOnThisPC(source);
+            string key = path.TrimEnd('\\') + "|" + label;
+            ShortcutItem match;
+            if (staged != null && staged.TryGetValue(key, out match))
+            {
+                if (!Util.SameFolder(match.Source, source) && !match.Aliases.Exists(a => Util.SameFolder(a, source)))
+                    match.Aliases.Add(source);
+                return;
+            }
+            if (staged == null) foreach (ShortcutItem x in list.Items)
+            {
+                if (Util.SameFolder(SharedPath(x), source) || x.Aliases.Exists(a => Util.SameFolder(a, source)) ||
+                    (save && Util.SameFolder((string)x.Tag, path)))
+                { x.Selected = true; x.EnsureVisible(); return; }
+                // Fold identical labels at the same resolved path only on this PC.
+                // Preserve both shared records when another shortcut is edited.
+                if (!save && x.Text == label && Util.SameFolder((string)x.Tag, path))
+                {
+                    x.Aliases.Add(source);
+                    return;
+                }
+            }
             if (string.IsNullOrEmpty(label)) label = Path.GetFileName(path.TrimEnd('\\'));
             if (string.IsNullOrEmpty(label)) label = path;
             label = label.Replace('|', '-');
             if (!icons.Images.ContainsKey(path) && iconsPending.Add(path)) QueueIcon(path);
-            ListViewItem it = new ListViewItem(label, path);
+            ListViewItem it = new ShortcutItem(label, path, source);
+            if (staged != null) staged[key] = (ShortcutItem)it;
             it.Name = (nextSeq++).ToString("D9");
             it.Tag = path;
             it.ToolTipText = path;
@@ -1033,6 +1081,10 @@ namespace OrclFileExplorer
         {
             it = Current(it);
             if (it == null) return;
+            if (((ShortcutItem)it).Aliases.Count > 0 && MessageBox.Show(main,
+                "This shortcut combines multiple saved paths. Remove all of them from the shared list?",
+                "Remove shortcut", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             list.Items.Remove(it);
             // Drop its cached icon (the image list keeps one per folder).
             if (icons.Images.ContainsKey((string)it.Tag))
