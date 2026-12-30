@@ -3,6 +3,12 @@
 Versions are `major.minor.build` with a three-digit build number. Every release bumps the build;
 the minor number changes only for larger milestones.
 
+## 1.1.101
+- Shortcuts now prefer Personal OneDrive even when the generic OneDrive variable points at a work account.
+  The shared path is independent of Windows Documents backup. Account-specific paths follow the local sync root.
+- Right-click Shortcuts to check the list location, reload it from disk or choose the account for the next launch.
+  A list arriving during startup is rechecked after the file watcher starts.
+
 ## 1.1.100
 
 This release combines the work planned for 1.1.060 through 1.1.100. The intervening numbers identify work items.

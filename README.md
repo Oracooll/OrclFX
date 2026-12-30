@@ -13,6 +13,20 @@ a single `orclfx.exe`, no installer package and no admin rights needed.
 
 ## Features
 
+### Shared shortcuts in 1.1.101
+
+On each PC, sign in to the same OneDrive account and make sure its Documents folder is included in sync.
+OrclFX uses `Documents\OrclFX\shortcuts.txt` under that OneDrive root even if Windows Documents
+is on another drive. Automatic mode prefers OneDrive Personal. Right-click the Shortcuts strip and
+choose **Shared list** to see the file location, reload the local copy, or choose Personal or Work
+for the next launch. Changing accounts leaves each account's existing list in place.
+
+Add a folder or file on one PC. Once OneDrive has delivered the change, OrclFX loads it on startup
+and watches the file while running. Paths inside OneDrive use account-relative roots, so drive letters
+and Windows profile names may differ. Local paths outside the synced tree still need to exist on each PC.
+The list shares labels and paths, not the contents of the files. If OneDrive is unavailable, check
+the list location before making changes. Reload reads from disk and cannot force a cloud download.
+
 ### New in 1.1.100
 
 Press **Ctrl+Shift+P** to search commands. Open the main menu for **Pane tools**, **File tools**
@@ -85,7 +99,7 @@ and **Workspace settings**. [See the screenshots and download OrclFX](https://fx
   to move it there (like the Windows taskbar; also right-click › Position); it has its own view (right-click ›
   View, or Ctrl+mouse wheel over it). Drop folders onto it, double-click to open
   (Ctrl+double-click or middle-click for a new tab), F2 renames the real folder, sort icons on its
-  header. The list is stored in your OneDrive (Documents\OrclFX), so all your computers share it; shortcuts to folders
+  header. The list is stored in the selected OneDrive (Documents\OrclFX) when available. Shortcuts to folders
   that don't exist on the current computer are dimmed and listed in a warning line.
 
 **Find** (magnifier in the title bar, Ctrl+F or F3)

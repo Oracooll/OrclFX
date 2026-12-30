@@ -24,10 +24,61 @@ namespace OrclFileExplorer
 
         // DUALPANE_STATE and DUALPANE_SHORTCUTS point these elsewhere (for tests).
         public static readonly string StateFile = Environment.GetEnvironmentVariable("DUALPANE_STATE") ?? Path.Combine(LocalFolder, "state.txt");
-        public static readonly string ShortcutsFile = Environment.GetEnvironmentVariable("DUALPANE_SHORTCUTS") ?? Path.Combine(SharedFolder, "shortcuts.txt");
-        // Saved layouts, next to the shortcuts list (so test runs with their own list also get their own layouts).
-        public static readonly string LayoutsFile = Path.Combine(Path.GetDirectoryName(ShortcutsFile), "layouts.txt");
-        public static readonly string ThemesFile = Path.Combine(Path.GetDirectoryName(ShortcutsFile), "themes.txt");
+        static readonly string TestList = Environment.GetEnvironmentVariable("DUALPANE_SHORTCUTS");
+        static readonly string OtherSettings = TestList == null ? SharedFolder : Path.GetDirectoryName(TestList);
+        public static readonly string LayoutsFile = Path.Combine(OtherSettings, "layouts.txt");
+        public static readonly string ThemesFile = Path.Combine(OtherSettings, "themes.txt");
+
+        // OneDrive may point to a different account on each machine. Use the same
+        // relative location even when Windows Documents is local or redirected.
+        public static readonly string Personal = Root("OneDriveConsumer");
+        public static readonly string Work = Root("OneDriveCommercial");
+        static readonly string DefaultDrive = Root("OneDrive");
+        static readonly string Preference = Path.Combine(LocalFolder, "shortcuts-account.txt");
+        public static readonly string Account = ReadAccount();
+        public static readonly string ListRoot = TestList == null ? ChooseDrive(Account, Personal, Work, DefaultDrive) : null;
+        public static readonly string ShortcutsFile = TestList ?? ListPath(ListRoot, LocalFolder);
+
+        static string Root(string variable)
+        {
+            string value = Environment.GetEnvironmentVariable(variable);
+            return !string.IsNullOrWhiteSpace(value) && Path.IsPathRooted(value) && Directory.Exists(value) ? value : null;
+        }
+
+        internal static string ChooseDrive(string account, string personal, string work, string fallback)
+        {
+            if (account == "personal") return personal;
+            if (account == "work") return work;
+            return personal ?? work ?? fallback;
+        }
+
+        internal static string ListPath(string root, string local)
+        {
+            return root == null ? Path.Combine(local, "shortcuts.txt")
+                : Path.Combine(root, "Documents", FolderName, "shortcuts.txt");
+        }
+
+        static string ReadAccount()
+        {
+            if (TestList != null) return "auto";
+            try
+            {
+                if (File.Exists(Preference))
+                {
+                    string value = File.ReadAllText(Preference).Trim();
+                    if (value == "work" || value == "personal") return value;
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return "auto";
+        }
+
+        public static void SetAccount(string choice)
+        {
+            if (TestList != null) return;
+            Util.WriteAllTextAtomic(Preference, choice);
+        }
 
         static List<string> OneDriveRoots()
         {
@@ -57,9 +108,6 @@ namespace OrclFileExplorer
 
         // Tabs and settings were in %APPDATA%\DualPane; the shortcuts list in OneDrive\DualPane (or %APPDATA%\DualPane).
         static readonly string OldLocalFolder = Path.Combine(AppData, "DualPane");
-        static readonly string OldShortcutsFile = Path.Combine(
-            Environment.GetEnvironmentVariable("OneDrive") ?? Environment.GetEnvironmentVariable("OneDriveConsumer") ?? AppData,
-            "DualPane", "shortcuts.txt");
 
         // Run at every start, before anything reads the settings. Does nothing when tests point the files elsewhere.
         public static void MigrateFromDualPane()
@@ -67,10 +115,14 @@ namespace OrclFileExplorer
             if (Environment.GetEnvironmentVariable("DUALPANE_STATE") != null || Environment.GetEnvironmentVariable("DUALPANE_SHORTCUTS") != null) return;
             try
             {
-                Migrate(OldLocalFolder, LocalFolder, OldShortcutsFile, ShortcutsFile);
+                string old = ListRoot == null ? Path.Combine(OldLocalFolder, "shortcuts.txt")
+                    : Path.Combine(ListRoot, "DualPane", "shortcuts.txt");
+                Migrate(OldLocalFolder, LocalFolder, old, ShortcutsFile);
+                if (ListRoot != null && Util.Rebase(SharedFolder, ListRoot, ListRoot) != null)
+                    MergeList(Path.Combine(SharedFolder, "shortcuts.txt"), ShortcutsFile, false);
                 // A list this computer kept locally before the shared folder appeared (OneDrive\Documents created later).
                 string localList = Path.Combine(LocalFolder, "shortcuts.txt");
-                if (!Util.SameFolder(localList, ShortcutsFile)) MergeList(localList, ShortcutsFile, true);
+                if (Account == "auto" && !Util.SameFolder(localList, ShortcutsFile)) MergeList(localList, ShortcutsFile, true);
             }
             catch (Exception ex) { Program.LogError(ex); }
         }

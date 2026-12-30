@@ -14,7 +14,7 @@ namespace OrclFileExplorer
         // Store paths relative to OneDrive / the user profile so they resolve on every computer.
         public static string ToPortable(string path)
         {
-            foreach (string v in new string[] { "OneDrive", "OneDriveConsumer", "OneDriveCommercial", "USERPROFILE" })
+            foreach (string v in new string[] { "OneDriveConsumer", "OneDriveCommercial", "OneDrive", "USERPROFILE" })
             {
                 string root = Environment.GetEnvironmentVariable(v);
                 if (string.IsNullOrEmpty(root)) continue;
@@ -34,9 +34,25 @@ namespace OrclFileExplorer
                 int bar = line.IndexOf('|');
                 if (bar <= 0) continue;
                 r.Add(new KeyValuePair<string, string>(line.Substring(0, bar).Trim(),
-                    Environment.ExpandEnvironmentVariables(line.Substring(bar + 1).Trim())));
+                    Resolve(line.Substring(bar + 1).Trim())));
             }
             return r;
+        }
+
+        internal static string Resolve(string path)
+        {
+            // A file name inside a synced tree may literally contain %TEMP%.
+            foreach (string key in new[] { "OneDriveConsumer", "OneDriveCommercial", "OneDrive", "USERPROFILE" })
+            {
+                string token = "%" + key + "%";
+                string root = Environment.GetEnvironmentVariable(key);
+                if (string.IsNullOrEmpty(root) && key == "OneDriveConsumer" &&
+                    string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OneDriveCommercial")))
+                    root = Environment.GetEnvironmentVariable("OneDrive");
+                string resolved = Util.Rebase(path, token, string.IsNullOrEmpty(root) ? token : root);
+                if (resolved != null) return resolved;
+            }
+            return path.StartsWith("%") ? Environment.ExpandEnvironmentVariables(path) : path;
         }
 
         // A list file always has its header line (Serialize writes it even for an empty list), so one with neither

@@ -674,6 +674,8 @@ namespace OrclFileExplorer
                 // If the watcher's buffer overflows it stops reporting; reload and keep watching.
                 watcher.Error += delegate { try { watcher.EnableRaisingEvents = true; } catch { } OnListFileChanged(); };
                 watcher.EnableRaisingEvents = true;
+                // Close the gap between startup read and watcher registration.
+                if (File.Exists(ListFile)) OnListFileChanged();
             }
             catch { }
         }
@@ -734,6 +736,7 @@ namespace OrclFileExplorer
             {
                 stamp = File.GetLastWriteTimeUtc(ListFile);
                 lines = ShortcutList.ReadLines(ListFile);
+                if (!ShortcutList.IsIntact(lines)) throw new IOException("Incomplete shortcuts list.");
             }
             catch
             {
@@ -1085,6 +1088,42 @@ namespace OrclFileExplorer
             foreach (string f in DroppedFolders(e.Data)) Add(f, null);
         }
 
+        void SharingMenu(ContextMenuStrip menu)
+        {
+            string root = AppPaths.ListRoot;
+            string location = root == null ? "Local only" : Util.SameFolder(root, AppPaths.Personal) ?
+                "OneDrive Personal" : Util.SameFolder(root, AppPaths.Work) ? "OneDrive Work" : "OneDrive";
+            var group = new ToolStripMenuItem("Shared list  ·  " + location);
+            group.DropDown.Renderer = menu.Renderer;
+            var choices = group.DropDownItems;
+            choices.Add("List location…", null, delegate {
+                MessageBox.Show(main, ListFile + "\n\n" + (root == null ?
+                    "This list is local. Check your OneDrive account and restart OrclFX." :
+                    "Use the same OneDrive account on each PC. OrclFX reads the list at startup and watches for changes delivered by OneDrive."),
+                    "Shortcuts  ·  " + location);
+            });
+            choices.Add("Reload from disk", null, delegate { LoadList(); }).Enabled = File.Exists(ListFile);
+            choices.Add(new ToolStripSeparator());
+            foreach (string id in new[] { "auto", "personal", "work" })
+            {
+                string choice = id;
+                var button = new ToolStripMenuItem(choice == "auto" ? "Automatic (prefer personal)" :
+                    choice == "personal" ? "OneDrive Personal" : "OneDrive Work");
+                button.Checked = AppPaths.Account == choice;
+                button.Enabled = choice == "auto" || (choice == "personal" ? AppPaths.Personal : AppPaths.Work) != null;
+                button.Click += delegate {
+                    try
+                    {
+                        AppPaths.SetAccount(choice);
+                        MessageBox.Show(main, button.Text + " will be used after you restart OrclFX. Existing lists stay in their own accounts.", "Shared shortcuts");
+                    }
+                    catch (Exception ex) { MessageBox.Show(main, ex.Message, "Shared shortcuts"); }
+                };
+                choices.Add(button);
+            }
+            menu.Items.Add(group);
+        }
+
         void ShowMenu(ListViewItem it, Point screen)
         {
             ContextMenuStrip m = main.NewMenu();
@@ -1142,6 +1181,7 @@ namespace OrclFileExplorer
             width.DropDownItems.Add(set);
             width.DropDown.Renderer = m.Renderer;
             m.Items.Add(width);
+            SharingMenu(m);
             m.Items.Add(new ToolStripSeparator());
             BrowserTab t = main.ActivePane.ActiveTab;
             ToolStripItem add = m.Items.Add("Add current folder", null, delegate { if (t != null) Add(t.Address, t.Title); });
